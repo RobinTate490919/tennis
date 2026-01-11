@@ -1,0 +1,581 @@
+```html
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>テニス得点記録</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 text-slate-900">
+  <div class="max-w-5xl mx-auto p-4 sm:p-6">
+    <header class="flex items-start sm:items-center justify-between gap-3 flex-col sm:flex-row">
+      <div>
+        <h1 class="text-xl sm:text-2xl font-bold">テニス得点記録</h1>
+        <p class="text-sm text-slate-600 mt-1">3セットマッチ対応／ローカルストレージ保存／直近ポイントの取り消し可</p>
+      </div>
+      <div class="flex gap-2">
+        <button id="resetBtn" class="px-3 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 active:scale-[0.99] text-sm">
+          リセット
+        </button>
+        <button id="clearStorageBtn" class="px-3 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 active:scale-[0.99] text-sm">
+          保存データ削除
+        </button>
+      </div>
+    </header>
+
+    <!-- 通知（チェンジコート） -->
+    <section class="mt-4">
+      <div id="noticeBox" class="hidden rounded-2xl border border-amber-200 bg-amber-50 p-4 shadow-sm">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <div class="font-semibold text-amber-900">チェンジコートの案内</div>
+            <div id="noticeText" class="text-amber-900 mt-1 text-sm leading-relaxed"></div>
+          </div>
+          <button id="noticeDoneBtn" class="shrink-0 px-3 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 active:scale-[0.99] text-sm font-medium text-amber-900">
+            確認
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- スコア表示 -->
+    <section class="mt-4">
+      <div class="rounded-2xl bg-white border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-4 sm:p-5 border-b border-slate-200">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div class="font-semibold">スコア</div>
+            <div id="matchStateText" class="text-sm text-slate-600"></div>
+          </div>
+          <div id="setScoreText" class="text-sm text-slate-600 mt-1"></div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="min-w-full">
+            <thead class="bg-slate-50">
+              <tr class="text-left text-xs sm:text-sm text-slate-600">
+                <th class="px-4 py-3 font-medium">Name</th>
+                <th class="px-4 py-3 font-medium">Set</th>
+                <th class="px-4 py-3 font-medium">Game</th>
+                <th class="px-4 py-3 font-medium">Point</th>
+                <th class="px-4 py-3 font-medium">Action</th>
+              </tr>
+            </thead>
+            <tbody id="scoreTbody" class="divide-y divide-slate-200">
+              <!-- JSで描画 -->
+            </tbody>
+          </table>
+        </div>
+
+        <div class="p-4 sm:p-5 flex flex-col sm:flex-row gap-3 sm:items-center sm:justify-between">
+          <button id="undoBtn" class="w-full sm:w-auto px-4 py-3 rounded-2xl bg-slate-900 text-white hover:bg-slate-800 active:scale-[0.99] font-semibold">
+            直近のポイントを削除
+          </button>
+          <div class="text-xs text-slate-500 leading-relaxed">
+            ※ポイント取り消しは連続可能（履歴も一緒に戻ります）<br/>
+            ※タイブレーク：0,1,2…／6ポイントごとにチェンジ
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 履歴表示 -->
+    <section class="mt-4">
+      <div class="rounded-2xl bg-white border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-4 sm:p-5 border-b border-slate-200">
+          <div class="font-semibold">履歴（最新が上）</div>
+          <div class="text-sm text-slate-600 mt-1">ポイント取得状況の履歴を表示します。取り消した場合は履歴からも消えます。</div>
+        </div>
+        <div class="p-4 sm:p-5">
+          <div id="historyEmpty" class="text-sm text-slate-500">まだ履歴がありません。</div>
+          <ul id="historyList" class="space-y-2"></ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 名前編集モーダル -->
+    <div id="nameModal" class="fixed inset-0 hidden items-center justify-center p-4">
+      <div class="absolute inset-0 bg-slate-900/40"></div>
+      <div class="relative w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-lg overflow-hidden">
+        <div class="p-4 border-b border-slate-200">
+          <div class="font-semibold">名前を変更</div>
+          <div class="text-sm text-slate-600 mt-1">プレイヤー名を入力してください。</div>
+        </div>
+        <div class="p-4">
+          <label class="text-sm text-slate-700">名前</label>
+          <input id="nameInput" type="text"
+                 class="mt-2 w-full rounded-xl border border-slate-200 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-slate-300"
+                 placeholder="例）山田 太郎" />
+          <div class="mt-3 text-xs text-slate-500">※空欄は不可（自動で PlayerA / PlayerB に戻します）</div>
+        </div>
+        <div class="p-4 border-t border-slate-200 flex gap-2 justify-end">
+          <button id="nameCancelBtn" class="px-4 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 active:scale-[0.99]">
+            キャンセル
+          </button>
+          <button id="nameSaveBtn" class="px-4 py-2 rounded-xl bg-slate-900 text-white hover:bg-slate-800 active:scale-[0.99] font-semibold">
+            保存
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <footer class="mt-6 text-xs text-slate-500">
+      <div>表示はすべて日本語。データはこのブラウザのローカルストレージに保存されます。</div>
+    </footer>
+  </div>
+
+<script>
+(() => {
+  const STORAGE_KEY = "tennis_umpire_helper_v1";
+
+  const pointLabel = (p) => {
+    if (p === 0) return "0";
+    if (p === 1) return "15";
+    if (p === 2) return "30";
+    if (p === 3) return "40";
+    if (p === 4) return "Ad";
+    return String(p);
+  };
+  const deepClone = (obj) => JSON.parse(JSON.stringify(obj));
+
+  const defaultState = () => ({
+    players: ["PlayerA", "PlayerB"],
+    bestOf: 3,
+    setsToWin: 2,
+
+    setsWon: [0, 0],
+    currentSetIndex: 0,
+    sets: [
+      { games: [0, 0] },
+      { games: [0, 0] },
+      { games: [0, 0] },
+    ],
+
+    points: [0, 0],
+    inTiebreak: false,
+    tiebreakPoints: [0, 0],
+
+    changeNotice: { visible: false, text: "" },
+
+    history: [],
+    undoStack: [],
+
+    matchOver: false,
+    winnerIndex: null,
+  });
+
+  let state = loadState() ?? defaultState();
+
+  // DOM
+  const scoreTbody = document.getElementById("scoreTbody");
+  const undoBtn = document.getElementById("undoBtn");
+  const resetBtn = document.getElementById("resetBtn");
+  const clearStorageBtn = document.getElementById("clearStorageBtn");
+
+  const historyList = document.getElementById("historyList");
+  const historyEmpty = document.getElementById("historyEmpty");
+
+  const matchStateText = document.getElementById("matchStateText");
+  const setScoreText = document.getElementById("setScoreText");
+
+  const noticeBox = document.getElementById("noticeBox");
+  const noticeText = document.getElementById("noticeText");
+  const noticeDoneBtn = document.getElementById("noticeDoneBtn");
+
+  // 名前編集モーダル DOM
+  const nameModal = document.getElementById("nameModal");
+  const nameInput = document.getElementById("nameInput");
+  const nameCancelBtn = document.getElementById("nameCancelBtn");
+  const nameSaveBtn = document.getElementById("nameSaveBtn");
+
+  let editingPlayerIndex = null;
+
+  function saveState() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  }
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return null;
+      return JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  }
+  function clearStorage() {
+    localStorage.removeItem(STORAGE_KEY);
+  }
+
+  function getCurrentGames() {
+    return state.sets[state.currentSetIndex].games;
+  }
+
+  function getPointDisplayForRow(playerIdx) {
+    if (state.matchOver) return "—";
+    if (state.inTiebreak) return `TB ${state.tiebreakPoints[playerIdx]}`;
+    const pA = state.points[0], pB = state.points[1];
+    if (pA === 3 && pB === 3) return "Deuce";
+    return pointLabel(state.points[playerIdx]);
+  }
+
+  function getSetScoreSummary() {
+    const parts = state.sets.map((s, i) => {
+      const gA = s.games[0], gB = s.games[1];
+      const label = `セット${i + 1}`;
+      const currentMark = (i === state.currentSetIndex && !state.matchOver) ? "（進行中）" : "";
+      return `${label}${currentMark}: ${gA}-${gB}`;
+    });
+    return parts.join(" ／ ");
+  }
+
+  function buildHistoryLine(scoredByIdx) {
+    const name = state.players[scoredByIdx];
+    const setsWonA = state.setsWon[0], setsWonB = state.setsWon[1];
+    const games = getCurrentGames();
+    const gA = games[0], gB = games[1];
+
+    let pointText;
+    if (state.inTiebreak) {
+      pointText = `Point: TB ${state.tiebreakPoints[0]}-${state.tiebreakPoints[1]}`;
+    } else {
+      const pA = state.points[0], pB = state.points[1];
+      if (pA === 3 && pB === 3) {
+        pointText = "Point: Deuce";
+      } else if (pA === 4 && pB === 3) {
+        pointText = "Point: Ad-in（サーバー表記なし）";
+      } else if (pA === 3 && pB === 4) {
+        pointText = "Point: Ad-out（サーバー表記なし）";
+      } else {
+        pointText = `Point: ${pointLabel(pA)}-${pointLabel(pB)}`;
+      }
+    }
+    return `${name}｜Set:${setsWonA}-${setsWonB}  Game:${gA}-${gB}  ${pointText}`;
+  }
+
+  // ===== 名前編集（追加） =====
+  function openNameModal(playerIdx) {
+    if (state.matchOver) return; // 試合終了時は編集不可にしたい場合
+    editingPlayerIndex = playerIdx;
+    nameInput.value = state.players[playerIdx] ?? "";
+    nameModal.classList.remove("hidden");
+    nameModal.classList.add("flex");
+    setTimeout(() => nameInput.focus(), 0);
+  }
+  function closeNameModal() {
+    editingPlayerIndex = null;
+    nameModal.classList.add("hidden");
+    nameModal.classList.remove("flex");
+    nameInput.value = "";
+  }
+  function savePlayerName() {
+    if (editingPlayerIndex === null) return;
+    const raw = (nameInput.value ?? "").trim();
+    const fallback = editingPlayerIndex === 0 ? "PlayerA" : "PlayerB";
+    const newName = raw.length > 0 ? raw : fallback;
+
+    // Undoには積まない（要件外）。必要ならここでpushUndo()してもOK。
+    state.players[editingPlayerIndex] = newName;
+
+    // ついでに履歴の「PlayerA/PlayerB」の過去分はそのままにする（整合性重視なら置換も可能）
+    saveState();
+    render();
+    closeNameModal();
+  }
+
+  // ===== チェンジコート通知 =====
+  function showChangeNotice(text) {
+    state.changeNotice = { visible: true, text };
+  }
+  function hideChangeNotice() {
+    state.changeNotice = { visible: false, text: "" };
+  }
+
+  // ===== Undo =====
+  function pushUndo() {
+    const snap = deepClone(state);
+    snap.undoStack = [];
+    state.undoStack.push(snap);
+    if (state.undoStack.length > 300) state.undoStack.shift();
+  }
+  function undo() {
+    const prev = state.undoStack.pop();
+    if (!prev) return;
+    const currentUndoStack = state.undoStack;
+    state = prev;
+    state.undoStack = currentUndoStack;
+    render();
+  }
+
+  function checkMatchEnd() {
+    if (state.setsWon[0] >= state.setsToWin) {
+      state.matchOver = true;
+      state.winnerIndex = 0;
+    } else if (state.setsWon[1] >= state.setsToWin) {
+      state.matchOver = true;
+      state.winnerIndex = 1;
+    }
+  }
+
+  function startNextSet() {
+    if (state.currentSetIndex < 2) {
+      state.currentSetIndex += 1;
+      state.points = [0, 0];
+      state.inTiebreak = false;
+      state.tiebreakPoints = [0, 0];
+    }
+  }
+
+  function winGame(winnerIdx) {
+    const games = getCurrentGames();
+    games[winnerIdx] += 1;
+    state.points = [0, 0];
+
+    const totalGames = games[0] + games[1];
+
+    if (games[0] === 6 && games[1] === 6) {
+      state.inTiebreak = true;
+      state.tiebreakPoints = [0, 0];
+      return;
+    }
+
+    const diff = Math.abs(games[0] - games[1]);
+    const maxG = Math.max(games[0], games[1]);
+    if ((maxG >= 6 && diff >= 2) || maxG === 7) {
+      const setWinner = games[0] > games[1] ? 0 : 1;
+      state.setsWon[setWinner] += 1;
+
+      showChangeNotice("セット終了：チェンジコートしてください。");
+      checkMatchEnd();
+      if (!state.matchOver) startNextSet();
+      return;
+    }
+
+    if (totalGames % 2 === 1) {
+      showChangeNotice("奇数ゲーム終了：チェンジコート（チェンジエンド）してください。");
+    }
+  }
+
+  function winSetByTiebreak(tiebreakWinnerIdx) {
+    const games = getCurrentGames();
+    games[tiebreakWinnerIdx] = 7;
+    games[1 - tiebreakWinnerIdx] = 6;
+
+    state.setsWon[tiebreakWinnerIdx] += 1;
+
+    showChangeNotice("タイブレーク終了：チェンジコートしてください。");
+
+    state.inTiebreak = false;
+    state.tiebreakPoints = [0, 0];
+    state.points = [0, 0];
+
+    checkMatchEnd();
+    if (!state.matchOver) startNextSet();
+  }
+
+  function addPoint(scoredByIdx) {
+    if (state.matchOver) return;
+
+    pushUndo();
+    hideChangeNotice();
+
+    if (state.inTiebreak) {
+      state.tiebreakPoints[scoredByIdx] += 1;
+
+      const totalTB = state.tiebreakPoints[0] + state.tiebreakPoints[1];
+      if (totalTB > 0 && totalTB % 6 === 0) {
+        showChangeNotice("タイブレーク中：合計6ポイント終了。チェンジコートしてください。");
+      }
+
+      const a = state.tiebreakPoints[0], b = state.tiebreakPoints[1];
+      const maxP = Math.max(a, b);
+      const diff = Math.abs(a - b);
+      if (maxP >= 7 && diff >= 2) {
+        const winner = a > b ? 0 : 1;
+        state.history.unshift(buildHistoryLine(scoredByIdx));
+        winSetByTiebreak(winner);
+        render();
+        return;
+      }
+
+      state.history.unshift(buildHistoryLine(scoredByIdx));
+      render();
+      return;
+    }
+
+    const pSelf = state.points[scoredByIdx];
+    const pOpp = state.points[1 - scoredByIdx];
+
+    if (pSelf <= 2) {
+      state.points[scoredByIdx] += 1;
+      state.history.unshift(buildHistoryLine(scoredByIdx));
+      render();
+      return;
+    }
+
+    if (pSelf === 3) {
+      if (pOpp <= 2) {
+        state.history.unshift(buildHistoryLine(scoredByIdx));
+        winGame(scoredByIdx);
+        render();
+        return;
+      }
+      if (pOpp === 3) {
+        state.points[scoredByIdx] = 4;
+        state.points[1 - scoredByIdx] = 3;
+        state.history.unshift(buildHistoryLine(scoredByIdx));
+        render();
+        return;
+      }
+      if (pOpp === 4) {
+        state.points[0] = 3;
+        state.points[1] = 3;
+        state.history.unshift(buildHistoryLine(scoredByIdx));
+        render();
+        return;
+      }
+    }
+
+    if (pSelf === 4) {
+      state.history.unshift(buildHistoryLine(scoredByIdx));
+      winGame(scoredByIdx);
+      render();
+      return;
+    }
+
+    state.history.unshift(buildHistoryLine(scoredByIdx));
+    render();
+  }
+
+  function render() {
+    if (state.matchOver) {
+      matchStateText.textContent = `試合終了：勝者 ${state.players[state.winnerIndex]}（${state.setsWon[0]}-${state.setsWon[1]}）`;
+    } else {
+      matchStateText.textContent = state.inTiebreak
+        ? `タイブレーク中（セット${state.currentSetIndex + 1}）`
+        : `通常ゲーム中（セット${state.currentSetIndex + 1}）`;
+    }
+    setScoreText.textContent = `セット内ゲーム：${getSetScoreSummary()}`;
+
+    if (state.changeNotice?.visible) {
+      noticeBox.classList.remove("hidden");
+      noticeText.textContent = state.changeNotice.text;
+    } else {
+      noticeBox.classList.add("hidden");
+      noticeText.textContent = "";
+    }
+
+    scoreTbody.innerHTML = "";
+    for (let i = 0; i < 2; i++) {
+      const tr = document.createElement("tr");
+      tr.className = "text-sm";
+
+      const tdName = document.createElement("td");
+      tdName.className = "px-4 py-3 font-semibold";
+      // ★ここが変更点：名前をタップできるようにして編集
+      const nameBtn = document.createElement("button");
+      nameBtn.className =
+        "text-left font-semibold underline decoration-dotted underline-offset-4 hover:opacity-80 active:scale-[0.99]";
+      nameBtn.textContent = state.players[i];
+      nameBtn.title = "タップして名前を変更";
+      nameBtn.addEventListener("click", () => openNameModal(i));
+      tdName.appendChild(nameBtn);
+
+      const tdSet = document.createElement("td");
+      tdSet.className = "px-4 py-3";
+      tdSet.textContent = state.setsWon[i];
+
+      const tdGame = document.createElement("td");
+      tdGame.className = "px-4 py-3";
+      tdGame.textContent = getCurrentGames()[i];
+
+      const tdPoint = document.createElement("td");
+      tdPoint.className = "px-4 py-3";
+      tdPoint.textContent = getPointDisplayForRow(i);
+
+      const tdAction = document.createElement("td");
+      tdAction.className = "px-4 py-3";
+
+      const btn = document.createElement("button");
+      btn.className =
+        "w-full sm:w-auto px-4 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 active:scale-[0.99] font-medium disabled:opacity-50 disabled:cursor-not-allowed";
+      btn.textContent = "ポイント";
+      btn.disabled = state.matchOver;
+      btn.addEventListener("click", () => addPoint(i));
+      tdAction.appendChild(btn);
+
+      tr.appendChild(tdName);
+      tr.appendChild(tdSet);
+      tr.appendChild(tdGame);
+      tr.appendChild(tdPoint);
+      tr.appendChild(tdAction);
+
+      scoreTbody.appendChild(tr);
+    }
+
+    undoBtn.disabled = state.undoStack.length === 0;
+    undoBtn.className =
+      "w-full sm:w-auto px-4 py-3 rounded-2xl font-semibold " +
+      (state.undoStack.length === 0
+        ? "bg-slate-300 text-white cursor-not-allowed"
+        : "bg-slate-900 text-white hover:bg-slate-800 active:scale-[0.99]");
+
+    historyList.innerHTML = "";
+    if (!state.history || state.history.length === 0) {
+      historyEmpty.classList.remove("hidden");
+    } else {
+      historyEmpty.classList.add("hidden");
+      for (const line of state.history) {
+        const li = document.createElement("li");
+        li.className = "rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm";
+        li.textContent = line;
+        historyList.appendChild(li);
+      }
+    }
+
+    saveState();
+  }
+
+  // イベント
+  undoBtn.addEventListener("click", undo);
+
+  resetBtn.addEventListener("click", () => {
+    state = defaultState();
+    saveState();
+    render();
+  });
+
+  clearStorageBtn.addEventListener("click", () => {
+    clearStorage();
+    state = defaultState();
+    render();
+  });
+
+  noticeDoneBtn.addEventListener("click", () => {
+    hideChangeNotice();
+    render();
+  });
+
+  // モーダル：閉じる・保存
+  nameCancelBtn.addEventListener("click", closeNameModal);
+  nameSaveBtn.addEventListener("click", savePlayerName);
+
+  // 背景タップで閉じる
+  nameModal.addEventListener("click", (e) => {
+    if (e.target === nameModal || (e.target && e.target.classList && e.target.classList.contains("bg-slate-900/40"))) {
+      closeNameModal();
+    }
+  });
+
+  // Enterで保存 / Escで閉じる
+  document.addEventListener("keydown", (e) => {
+    if (nameModal.classList.contains("hidden")) return;
+    if (e.key === "Escape") closeNameModal();
+    if (e.key === "Enter") savePlayerName();
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
+```
